@@ -14,10 +14,12 @@ import {
   callWalletNotificationBody,
   staffCashNotificationBody,
   subscriptionFeeNotificationBody,
+  supportNotificationBody,
   type BookingNotificationDetails,
   type CallWalletNotificationDetails,
   type StaffCashNotificationDetails,
   type SubscriptionFeeDetails,
+  type SupportNotificationDetails,
 } from "./notification-content";
 
 const registration = z
@@ -60,24 +62,27 @@ export class NotificationService {
       cash_details: StaffCashNotificationDetails | null;
       wallet_details: CallWalletNotificationDetails | null;
       fee_details: SubscriptionFeeDetails | null;
+      ticket_id: string | null;
+      support_details: SupportNotificationDetails | null;
       details: BookingNotificationDetails | null;
     };
     const rows = (
       await this.db.query<Row>(
         `SELECT e.id,e.created_at,e.kind,e.reference,e.booking_id,e.admission_id,
-          (m.id=s.membership_id) AS for_staff,e.cash_details,e.wallet_details,e.fee_details,
+          (m.id=s.membership_id) AS for_staff,e.cash_details,e.wallet_details,e.fee_details,e.ticket_id,e.support_details,
           COALESCE(h.details->'notification',CASE WHEN b.resource_id=e.resource_id
             THEN ${notificationDetailsSql} END) AS details
         FROM booking_notification_events e
         JOIN LATERAL (SELECT $1::text AS user_id) d ON true
         JOIN memberships m ON m.user_id=d.user_id AND m.organization_id=e.organization_id
         LEFT JOIN staff_cash_settlements s ON s.id=e.settlement_id AND s.organization_id=e.organization_id
+        LEFT JOIN support_tickets t ON t.id=e.ticket_id AND t.organization_id=e.organization_id
         LEFT JOIN booking_history h ON h.id=e.history_id
         LEFT JOIN bookings b ON b.id=e.booking_id AND b.organization_id=e.organization_id
         LEFT JOIN admissions ad ON ad.id=e.admission_id AND ad.organization_id=e.organization_id
           AND NOT ad.cancelled AND ad.deleted_at IS NULL
         WHERE ${eligibleNotificationRecipientSql}
-          AND (e.kind IN ('staff_cash_collected','call_wallet_low','call_wallet_empty')
+          AND (e.kind IN ('staff_cash_collected','call_wallet_low','call_wallet_empty','support_reply','support_status')
             OR b.id IS NOT NULL OR ad.id IS NOT NULL)
           AND ($2::uuid IS NULL OR (e.created_at,e.id)<(
             SELECT created_at,id FROM booking_notification_events WHERE id=$2))
@@ -98,12 +103,19 @@ export class NotificationService {
               call_wallet_low: "Call balance is low",
               call_wallet_empty: "Call balance is empty",
               subscription_fee_due: "Subscription fee due",
+              support_reply: "Support replied",
+              support_status: "Support request updated",
             } as Record<string, string>
           )[row.kind] ?? "Notification";
         let body: string;
         try {
           body =
-            row.kind === "staff_cash_collected"
+            row.kind.startsWith("support_")
+              ? supportNotificationBody(
+                  row.support_details!,
+                  row.kind === "support_status",
+                )
+              : row.kind === "staff_cash_collected"
               ? staffCashNotificationBody(row.cash_details!, row.for_staff)
               : row.kind === "subscription_fee_due"
                 ? subscriptionFeeNotificationBody(row.fee_details!)
@@ -117,7 +129,9 @@ export class NotificationService {
           body = row.reference;
         }
         const route =
-          row.kind === "staff_cash_collected"
+          row.kind.startsWith("support_")
+            ? `/profile/support/${row.ticket_id}`
+            : row.kind === "staff_cash_collected"
             ? "/payments"
             : row.kind === "subscription_fee_due"
               ? `/admissions/${row.admission_id}`

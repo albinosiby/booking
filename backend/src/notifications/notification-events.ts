@@ -58,3 +58,23 @@ export async function enqueueCallWalletNotification(
     [ledgerId, organizationId, kind, JSON.stringify(details)],
   );
 }
+
+/**
+ * Called inside the admin's transaction. The reply or status change is the event; the dispatcher
+ * delivers it only to the member who opened the ticket.
+ */
+export async function enqueueSupportNotification(
+  db: Queryable,
+  ticketId: string,
+  kind: "support_reply" | "support_status",
+  preview?: string,
+) {
+  if (process.env.BOOKING_PUSH_ENQUEUE_ENABLED === "false") return;
+  await db.query(
+    `INSERT INTO booking_notification_events(id,ticket_id,organization_id,kind,reference,support_details)
+     SELECT gen_random_uuid(),t.id,t.organization_id,$2,t.subject,
+       jsonb_build_object('subject',t.subject,'status',t.status,'preview',$3::text)
+     FROM support_tickets t WHERE t.id=$1`,
+    [ticketId, kind, preview ? Array.from(preview).slice(0, 120).join("") : null],
+  );
+}

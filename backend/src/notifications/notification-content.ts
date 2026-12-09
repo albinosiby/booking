@@ -22,6 +22,37 @@ export type SubscriptionFeeDetails = {
   due_on: string;
 };
 
+export type SupportNotificationDetails = {
+  subject: string | null;
+  status?: string | null;
+  preview?: string | null;
+};
+
+const supportStatusLabel: Record<string, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+export function supportNotificationBody(
+  details: SupportNotificationDetails,
+  statusChange: boolean,
+) {
+  if (!details || typeof details !== "object")
+    throw new Error("Invalid support notification snapshot");
+  const subject = label(details.subject, "your request");
+  if (statusChange) {
+    const status = supportStatusLabel[details.status ?? ""];
+    if (!status) throw new Error("Invalid support status");
+    return `Your request "${subject}" is now ${status}.`;
+  }
+  const preview = label(details.preview, "");
+  return preview
+    ? `Reply on "${subject}": ${preview}`
+    : `Support replied to "${subject}".`;
+}
+
 export function subscriptionFeeNotificationBody(
   details: SubscriptionFeeDetails,
 ) {

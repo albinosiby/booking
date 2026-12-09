@@ -7,7 +7,9 @@ import {
   staffCashNotificationBody,
   type StaffCashNotificationDetails,
   subscriptionFeeNotificationBody,
+  supportNotificationBody,
   type SubscriptionFeeDetails,
+  type SupportNotificationDetails,
 } from "./notification-content";
 
 export type PushMessage = {
@@ -19,6 +21,8 @@ export type PushMessage = {
   walletDetails?: CallWalletNotificationDetails | null;
   admissionId?: string | null;
   feeDetails?: SubscriptionFeeDetails | null;
+  ticketId?: string | null;
+  supportDetails?: SupportNotificationDetails | null;
   forStaff?: boolean;
   userId: string;
   kind: string;
@@ -123,6 +127,8 @@ export class FcmSender implements PushSender {
         call_wallet_low: "Call balance is low",
         call_wallet_empty: "Call balance is empty",
         subscription_fee_due: "Subscription fee due",
+        support_reply: "Support replied",
+        support_status: "Support request updated",
       } as Record<string, string>
     )[m.kind];
     if (!title) throw new PushFailure("INVALID_EVENT", false);
@@ -134,8 +140,12 @@ export class FcmSender implements PushSender {
       if (wallet && !m.walletDetails) throw new Error();
       if (m.kind === "subscription_fee_due" && !m.admissionId)
         throw new Error();
+      const support = m.kind.startsWith("support_");
+      if (support && (!m.ticketId || !m.supportDetails)) throw new Error();
       body =
-        m.kind === "staff_cash_collected"
+        support
+          ? supportNotificationBody(m.supportDetails!, m.kind === "support_status")
+          : m.kind === "staff_cash_collected"
           ? staffCashNotificationBody(m.cashDetails!, m.forStaff === true)
           : m.kind === "subscription_fee_due"
             ? subscriptionFeeNotificationBody(m.feeDetails!)
@@ -174,6 +184,8 @@ export class FcmSender implements PushSender {
                   ? { settlement_id: m.settlementId! }
                   : m.kind === "subscription_fee_due"
                     ? { admission_id: m.admissionId! }
+                    : m.kind.startsWith("support_")
+                      ? { ticket_id: m.ticketId! }
                     : m.kind.startsWith("call_wallet_")
                       ? {}
                     : { booking_id: m.bookingId! }),

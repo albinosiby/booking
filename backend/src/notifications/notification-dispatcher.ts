@@ -6,6 +6,7 @@ import type {
   CallWalletNotificationDetails,
   StaffCashNotificationDetails,
   SubscriptionFeeDetails,
+  SupportNotificationDetails,
 } from "./notification-content";
 import { notificationDetailsSql } from "./notification-events";
 
@@ -18,6 +19,8 @@ export const eligibleNotificationRecipientSql = `m.active AND m.user_id=d.user_i
   (e.kind='staff_cash_collected' AND s.id IS NOT NULL AND s.direction='collect' AND
    ((m.user_id=s.settled_by AND m.role='owner') OR
     (m.id=s.membership_id AND m.role<>'owner' AND (m.permissions ? 'collect_payments' OR m.permissions ? 'view_finance'))))
+  OR
+  (e.kind IN ('support_reply','support_status') AND t.id IS NOT NULL AND m.id=t.membership_id)
   OR
   (e.kind='subscription_fee_due' AND (m.role='owner' OR (m.permissions ? 'collect_payments' AND EXISTS (
     SELECT 1 FROM staff_assignments a WHERE a.membership_id=m.id AND a.business_id=e.business_id
@@ -40,6 +43,8 @@ type Target = {
   booking_id: string | null;
   settlement_id: string | null;
   admission_id: string | null;
+  ticket_id: string | null;
+  support_details: SupportNotificationDetails | null;
   cash_details: StaffCashNotificationDetails | null;
   wallet_details: CallWalletNotificationDetails | null;
   fee_details: SubscriptionFeeDetails | null;
@@ -126,6 +131,7 @@ export class NotificationDispatcher {
           `INSERT INTO notification_deliveries(event_id,device_id,recipient_user_id)
           SELECT e.id,d.id,d.user_id FROM booking_notification_events e
           LEFT JOIN staff_cash_settlements s ON s.id=e.settlement_id AND s.organization_id=e.organization_id
+          LEFT JOIN support_tickets t ON t.id=e.ticket_id AND t.organization_id=e.organization_id
           JOIN notification_devices d ON d.enabled AND d.bound_at<=e.created_at AND d.last_seen_at>now()-interval '60 days'
           JOIN memberships m ON m.user_id=d.user_id
           WHERE e.id=$1 AND e.created_at>now()-interval '24 hours' AND ${eligibleNotificationRecipientSql}
@@ -145,11 +151,12 @@ export class NotificationDispatcher {
   ): Promise<"sent" | "skipped" | "retry" | "dead"> {
     const target = (
       await this.db.query<Target>(
-        `SELECT d.token,d.version,e.kind,e.reference,e.booking_id,e.settlement_id,e.admission_id,e.cash_details,e.fee_details,e.wallet_details,(m.id=s.membership_id) AS for_staff,
+        `SELECT d.token,d.version,e.kind,e.reference,e.booking_id,e.settlement_id,e.admission_id,e.ticket_id,e.support_details,e.cash_details,e.fee_details,e.wallet_details,(m.id=s.membership_id) AS for_staff,
         COALESCE(h.details->'notification',CASE WHEN b.resource_id=e.resource_id
           THEN ${notificationDetailsSql} END) AS details
       FROM notification_deliveries n JOIN booking_notification_events e ON e.id=n.event_id
       LEFT JOIN staff_cash_settlements s ON s.id=e.settlement_id AND s.organization_id=e.organization_id
+      LEFT JOIN support_tickets t ON t.id=e.ticket_id AND t.organization_id=e.organization_id
       LEFT JOIN booking_history h ON h.id=e.history_id
       LEFT JOIN bookings b ON b.id=e.booking_id AND b.organization_id=e.organization_id
       LEFT JOIN admissions ad ON ad.id=e.admission_id AND ad.organization_id=e.organization_id
@@ -159,7 +166,7 @@ export class NotificationDispatcher {
       WHERE n.event_id=$1 AND n.device_id=$2 AND n.lease_id=$3 AND n.state='processing'
       AND d.enabled AND n.recipient_user_id=d.user_id AND d.bound_at<=e.created_at
       AND d.last_seen_at>now()-interval '60 days' AND e.created_at>now()-interval '24 hours'
-      AND (e.kind IN ('staff_cash_collected','call_wallet_low','call_wallet_empty') OR b.id IS NOT NULL OR ad.id IS NOT NULL) AND ${eligibleNotificationRecipientSql}`,
+      AND (e.kind IN ('staff_cash_collected','call_wallet_low','call_wallet_empty','support_reply','support_status') OR b.id IS NOT NULL OR ad.id IS NOT NULL) AND ${eligibleNotificationRecipientSql}`,
         [item.event_id, item.device_id, lease],
       )
     ).rows[0];
@@ -174,6 +181,8 @@ export class NotificationDispatcher {
         bookingId: target.booking_id,
         settlementId: target.settlement_id,
         admissionId: target.admission_id,
+        ticketId: target.ticket_id,
+        supportDetails: target.support_details,
         cashDetails: target.cash_details,
         walletDetails: target.wallet_details,
         feeDetails: target.fee_details,

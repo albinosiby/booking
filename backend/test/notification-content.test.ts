@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   bookingNotificationBody,
   staffCashNotificationBody,
+  supportNotificationBody,
 } from "../src/notifications/notification-content";
 
 test("notification dates follow the venue timezone and include the end date across midnight", () => {
@@ -75,5 +76,23 @@ test("cash confirmation names the exact amount and remaining balance for each pa
   );
   assert.throws(() =>
     staffCashNotificationBody({ ...details, balance_after_minor: -1 }, true),
+  );
+});
+
+test("support reply and status bodies are single-line and bounded", () => {
+  assert.equal(
+    supportNotificationBody({ subject: "Login issue", preview: "Try\nagain  now" }, false),
+    'Reply on "Login issue": Try again now',
+  );
+  assert.equal(
+    supportNotificationBody({ subject: "Login issue" }, false),
+    'Support replied to "Login issue".',
+  );
+  assert.equal(
+    supportNotificationBody({ subject: "Login issue", status: "resolved" }, true),
+    'Your request "Login issue" is now Resolved.',
+  );
+  assert.throws(() =>
+    supportNotificationBody({ subject: "x", status: "bogus" }, true),
   );
 });

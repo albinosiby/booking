@@ -8,18 +8,25 @@ class BookingNotification extends Equatable {
     required this.kind,
     this.settlementId,
     this.admissionId,
+    this.ticketId,
     this.title,
     this.body,
   });
   final String eventId, bookingId, userId, kind;
-  final String? settlementId, admissionId;
+  final String? settlementId, admissionId, ticketId;
   bool get cashCollection => kind == 'staff_cash_collected';
   bool get callWallet => walletKinds.contains(kind);
   static const walletKinds = ['call_wallet_low', 'call_wallet_empty'];
 
+  /// An admin replied to, or changed the status of, the user's support request.
+  bool get support => supportKinds.contains(kind);
+  static const supportKinds = ['support_reply', 'support_status'];
+
   /// A subscription's monthly fee is due today.
   bool get subscriptionFee => kind == 'subscription_fee_due';
-  String get route => cashCollection
+  String get route => support
+      ? '/profile/support/$ticketId'
+      : cashCollection
       ? '/payments'
       : subscriptionFee
       ? '/admissions/$admissionId'
@@ -39,13 +46,18 @@ class BookingNotification extends Equatable {
         booking = data['booking_id'],
         user = data['recipient_user_id'],
         kind = data['event_type'];
-    final settlement = data['settlement_id'], admission = data['admission_id'];
+    final settlement = data['settlement_id'],
+        admission = data['admission_id'],
+        ticket = data['ticket_id'];
     final cash = kind == 'staff_cash_collected',
         fee = kind == 'subscription_fee_due',
-        wallet = walletKinds.contains(kind);
+        wallet = walletKinds.contains(kind),
+        help = supportKinds.contains(kind);
     if (event is! String ||
         !_uuid.hasMatch(event) ||
-        (cash
+        (help
+            ? ticket is! String || !_uuid.hasMatch(ticket)
+            : cash
             ? settlement is! String || !_uuid.hasMatch(settlement)
             : fee
             ? admission is! String || !_uuid.hasMatch(admission)
@@ -59,14 +71,16 @@ class BookingNotification extends Equatable {
           'staff_cash_collected',
           'subscription_fee_due',
           ...walletKinds,
+          ...supportKinds,
         ].contains(kind)) {
       return null;
     }
     return BookingNotification(
       eventId: event,
-      bookingId: cash || fee || wallet ? '' : booking as String,
+      bookingId: cash || fee || wallet || help ? '' : booking as String,
       settlementId: cash ? settlement as String : null,
       admissionId: fee ? admission as String : null,
+      ticketId: help ? ticket as String : null,
       userId: user,
       kind: kind as String,
       title: title,
@@ -78,7 +92,8 @@ class BookingNotification extends Equatable {
     'event_id': eventId,
     if (cashCollection) 'settlement_id': settlementId!,
     if (subscriptionFee) 'admission_id': admissionId!,
-    if (!cashCollection && !subscriptionFee && !callWallet)
+    if (support) 'ticket_id': ticketId!,
+    if (!cashCollection && !subscriptionFee && !callWallet && !support)
       'booking_id': bookingId,
     'recipient_user_id': userId,
     'event_type': kind,
@@ -91,6 +106,7 @@ class BookingNotification extends Equatable {
     kind,
     settlementId,
     admissionId,
+    ticketId,
     title,
     body,
   ];

@@ -14,6 +14,7 @@ import { serviceSelection } from "../agent-calls/agent-call-policy";
 import { sealSecret, hashToolKey } from "../sarvam/sarvam-secrets";
 import { BOOKING_PROMPT, TOOLS } from "../sarvam/sarvam-booking-config";
 import { isPanelActor } from "./panel-auth";
+import { enqueueSupportNotification } from "../notifications/notification-events";
 
 const uuid = z.string().uuid();
 const ticketStatus = z.enum(["open", "in_progress", "resolved", "closed"]);
@@ -309,14 +310,18 @@ export class AdminService {
       [tid],
     );
     if (!found.rows[0]) throw new NotFoundException("Ticket not found.");
-    await this.db.query(
-      "INSERT INTO support_messages(id,ticket_id,author,author_name,body) VALUES($1,$2,'admin',$3,$4)",
-      [randomUUID(), tid, actor.name, text],
-    );
-    await this.db.query(
-      "UPDATE support_tickets SET updated_at=now(), status=CASE WHEN status='open' THEN 'in_progress' ELSE status END WHERE id=$1",
-      [tid],
-    );
+    await this.db.transaction(async (db) => {
+      await db.query(
+        "INSERT INTO support_messages(id,ticket_id,author,author_name,body) VALUES($1,$2,'admin',$3,$4)",
+        [randomUUID(), tid, actor.name, text],
+      );
+      await db.query(
+        "UPDATE support_tickets SET updated_at=now(), status=CASE WHEN status='open' THEN 'in_progress' ELSE status END WHERE id=$1",
+        [tid],
+      );
+      // The ticket owner's phone is told in the same transaction as the reply.
+      await enqueueSupportNotification(db, tid, "support_reply", text);
+    });
     await this.audit(admin, "ticket.reply", "ticket", tid);
     return this.ticket(actor, tid);
   }
@@ -325,11 +330,24 @@ export class AdminService {
     const admin = await this.admin(actor);
     const tid = id(ticketId);
     const { status } = parse(statusSchema, body);
-    const { rows } = await this.db.query(
-      "UPDATE support_tickets SET status=$2, updated_at=now() WHERE id=$1 RETURNING id",
-      [tid, status],
-    );
-    if (!rows[0]) throw new NotFoundException("Ticket not found.");
+    const found = await this.db.transaction(async (db) => {
+      const before = (
+        await db.query<{ status: string }>(
+          "SELECT status FROM support_tickets WHERE id=$1 FOR UPDATE",
+          [tid],
+        )
+      ).rows[0];
+      if (!before) return false;
+      await db.query(
+        "UPDATE support_tickets SET status=$2, updated_at=now() WHERE id=$1",
+        [tid, status],
+      );
+      // Re-saving the same status is not news to the owner.
+      if (before.status !== status)
+        await enqueueSupportNotification(db, tid, "support_status");
+      return true;
+    });
+    if (!found) throw new NotFoundException("Ticket not found.");
     await this.audit(admin, "ticket.status", "ticket", tid, { status });
     return { id: tid, status };
   }
