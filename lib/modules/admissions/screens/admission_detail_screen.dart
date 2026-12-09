@@ -86,17 +86,8 @@ class _AdmissionDetailScreenState extends State<AdmissionDetailScreen> {
     return result;
   }
 
-  Future<void> attendance(AdmissionVisit v, String value) async {
-    final a = cubit.state.detail!;
-    final correction =
-        v.attendance != 'unmarked' ||
-        a.mode == 'flexible' ||
-        DateTime.parse(
-          v.endsAt,
-        ).isBefore(DateTime.now().subtract(const Duration(days: 1)));
-    final why = correction ? await reason('Correct attendance') : '';
-    if (why != null && mounted) await cubit.attendance(v, value, why);
-  }
+  Future<void> attendance(AdmissionVisit v, String value) =>
+      cubit.attendance(v, value, '');
 
   Future<void> payment(bool refund) async {
     final a = cubit.state.detail!;

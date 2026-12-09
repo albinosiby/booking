@@ -1133,19 +1133,21 @@ export class BookingService {
   async customerDirectory(actor: Actor, input: unknown) {
     const v = z
       .object({
+        // Phone digits/punctuation, or a customer name (letters, spaces, . ' -).
         q: z
           .string()
           .trim()
           .max(50)
-          .regex(/^[+\d\s().-]*$/)
+          .regex(/^[\p{L}\p{M}0-9\s().'+-]*$/u)
           .default(""),
         after: z.string().max(80).optional(),
       })
       .strict()
       .parse(input);
-    const digits = v.q.replace(/[^0-9]/g, "");
-    if (v.q && !digits)
-      throw new BadRequestException("Enter a phone number to search.");
+    const byName = /\p{L}/u.test(v.q);
+    const digits = byName ? "" : v.q.replace(/[^0-9]/g, "");
+    if (v.q && !byName && !digits)
+      throw new BadRequestException("Enter a phone number or name to search.");
     const m = await this.member(actor);
     if (!this.canRead(m))
       throw new ForbiddenException("Booking access is required.");
@@ -1156,20 +1158,24 @@ export class BookingService {
       where += ` AND EXISTS(SELECT 1 FROM bookings b WHERE b.organization_id=c.organization_id AND b.customer_id=c.id ${scope})`;
     }
     const phone = "regexp_replace(c.phone, '[^0-9]', '', 'g')";
-    const key = `COALESCE(NULLIF(${phone},''),c.id::text)`;
-    if (digits) {
+    // Matches customers_directory_key_idx so Postgres can walk customers in
+    // key order and stop after one page instead of sorting every customer.
+    const key = `(COALESCE(NULLIF(${phone},''),c.id::text) COLLATE "C")`;
+    if (byName) {
+      values.push(`%${v.q.replace(/\s+/g, " ")}%`);
+      where += ` AND c.name ILIKE $${values.length}`;
+    } else if (digits) {
       values.push(digits + "%");
-      where += ` AND ${phone} LIKE $${values.length}`;
+      where += ` AND ${phone}<>'' AND ${key} LIKE $${values.length}`;
     }
-    let after = "";
     if (v.after) {
       values.push(v.after);
-      after = ` HAVING ${key}>$${values.length}`;
+      where += ` AND ${key}>$${values.length}`;
     }
     const rows = (
       await this.db.query<Row>(
         `SELECT min(c.id::text)::uuid AS id,min(c.name) AS name,min(c.phone) AS phone,${key} AS phone_key,count(*)::integer AS record_count
-       FROM customers c WHERE ${where} GROUP BY ${key}${after} ORDER BY phone_key LIMIT 51`,
+       FROM customers c WHERE ${where} GROUP BY ${key} ORDER BY ${key} LIMIT 51`,
         values,
       )
     ).rows;

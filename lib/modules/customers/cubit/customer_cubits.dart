@@ -56,8 +56,9 @@ class CustomerListCubit extends CustomerAccessCubit<CustomerListModel> {
   void search(String query) {
     debounce?.cancel();
     generation++;
-    emit(CustomerListModel(query: query, loading: true));
-    debounce = Timer(const Duration(milliseconds: 300), () => load());
+    // Keep the current list visible while the next search loads.
+    emit(CustomerListModel(query: query, items: state.items, loading: true));
+    debounce = Timer(const Duration(milliseconds: 350), () => load());
   }
 
   Future<void> load({bool more = false}) async {

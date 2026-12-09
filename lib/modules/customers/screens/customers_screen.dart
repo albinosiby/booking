@@ -44,12 +44,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
       final desk = isDesktopWidth(context);
       final searchField = TextField(
         controller: search,
-        keyboardType: TextInputType.phone,
+        keyboardType: TextInputType.text,
         maxLength: 50,
         onChanged: cubit.search,
         decoration: InputDecoration(
-          labelText: 'Search phone number',
-          hintText: 'Enter the first digits',
+          labelText: 'Search name or phone',
+          hintText: 'Name, or first digits of the number',
           prefixIcon: const Icon(Icons.search),
           counterText: '',
           suffixIcon: IconButton(
@@ -63,7 +63,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
         ),
       );
       const hint = Text(
-        'Search by the beginning of a phone number, including its country code when saved.',
+        'Type part of a name, or the beginning of a phone number (with country code when saved).',
       );
       final refresh = TextButton.icon(
         onPressed: cubit.refresh,
@@ -79,10 +79,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
             showCard: false,
             title: s.query.isEmpty
                 ? 'No customers yet'
-                : 'No matching phone numbers',
+                : 'No matching customers',
             message: s.query.isEmpty
                 ? 'Customers appear here when bookings are created.'
-                : 'Check the number or clear your search.',
+                : 'Check the name or number, or clear your search.',
             icon: Icons.people_outline,
           ),
       ];
@@ -99,7 +99,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
         back: true,
         title: 'Customers',
         eyebrow: 'CUSTOMER DIRECTORY',
-        subtitle: 'Find a phone number and view its booking history.',
+        subtitle:
+            'Find a customer by name or phone and view their booking history.',
         scrollId: 'customers',
         maxWidth: desk ? 1200 : 800,
         children: desk

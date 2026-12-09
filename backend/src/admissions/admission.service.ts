@@ -2075,10 +2075,8 @@ export class AdmissionService {
           s.admission_attendance !== "unmarked" ||
           a.mode === "flexible" ||
           Date.parse(s.ends_at) < Date.now() - 86400000;
-        if (correction && (m.role !== "owner" || v.reason.length < 2))
-          throw new ForbiddenException(
-            "An owner must provide a reason for attendance corrections.",
-          );
+        if (correction && m.role !== "owner")
+          throw new ForbiddenException("Only an owner can correct attendance.");
         if (
           a.mode === "flexible" &&
           v.attendance === "present" &&

@@ -1285,15 +1285,13 @@ test("installation revoke: needs the id and secret, ignores extra fields' influe
 
 // ----------------------------------------------------- customer directory/search
 
-test("customer directory: query boundaries and phone-only search", async () => {
+test("customer directory: query boundaries, phone and name search", async () => {
   const t = await tenant();
   await db.query(
     "INSERT INTO customers(id,organization_id,name,phone) VALUES($1,$2,'Alice Smith','+91 98765 43210'),($3,$2,'Bob Jones','9123456789')",
     [randomUUID(), t.org, randomUUID()],
   );
   for (const bad of [
-    "abc",
-    "98765a",
     "<script>",
     "'; DROP TABLE customers;--",
     "98%",
@@ -1350,6 +1348,16 @@ test("customer directory: query boundaries and phone-only search", async () => {
   );
   assert.equal(
     (await bookings.customerDirectory(t.owner, { q: "0000" })).items.length,
+    0,
+  );
+  assert.deepEqual(
+    (await bookings.customerDirectory(t.owner, { q: "smith" })).items.map(
+      (c: any) => c.name,
+    ),
+    ["Alice Smith"],
+  );
+  assert.equal(
+    (await bookings.customerDirectory(t.owner, { q: "zed" })).items.length,
     0,
   );
   assert.equal(

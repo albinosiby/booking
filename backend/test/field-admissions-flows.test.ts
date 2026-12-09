@@ -1560,21 +1560,18 @@ test("attendance: enum, reason, version and visit identity", async () => {
     () => adm.attendance(other, e.id, s.id, body()),
     /not found|Admission access/i,
   );
-  // an owner correction needs a reason of at least 2 characters
-  await assert.rejects(
-    () => adm.attendance(owner, e.id, s.id, body({ reason: "" })),
-    /reason/,
-  );
-  await assert.rejects(
-    () => adm.attendance(owner, e.id, s.id, body({ reason: " x " })),
-    /reason/,
-  );
   const staffer = await staff(["mark_attendance", "view_bookings"]);
   await assert.rejects(
     () => adm.attendance(staffer, e.id, s.id, body()),
-    /owner must provide a reason/,
+    /Only an owner can correct attendance/,
   );
-  await adm.attendance(owner, e.id, s.id, body({ attendance: "unmarked" }));
+  // An owner correction no longer needs a reason.
+  await adm.attendance(
+    owner,
+    e.id,
+    s.id,
+    body({ attendance: "unmarked", reason: "" }),
+  );
   assert.equal((await detail(e.id)).used, 0);
 });
 test("session change: action enum, reason, date/time formats and fixed-only rule", async () => {

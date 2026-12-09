@@ -263,7 +263,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
         expect(
-          find.text('No matching phone numbers'),
+          find.text('No matching customers'),
           findsNothing,
           reason: 'fake repo ignores query',
         );
@@ -283,7 +283,7 @@ void main() {
       await tester.enterText(find.byType(TextField).first, '000');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      expect(find.text('No matching phone numbers'), findsOneWidget);
+      expect(find.text('No matching customers'), findsOneWidget);
     });
 
     group(
@@ -305,7 +305,7 @@ void main() {
         });
       },
       skip:
-          'BUG-24: a whitespace-only query is stored untrimmed so the empty state says "No matching phone numbers" instead of "No customers yet"',
+          'BUG-24: a whitespace-only query is stored untrimmed so the empty state says "No matching customers" instead of "No customers yet"',
     );
 
     testWidgets('error state shows the message without overflow', (

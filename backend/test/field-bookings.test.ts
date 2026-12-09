@@ -1571,7 +1571,6 @@ test("customers() lookup and customer directory inputs", async () => {
     await service.customers(f.owner, q);
   assert.ok((await countRows("customers")) >= 1);
   for (const q of [
-    { q: "abc" },
     { q: "😀" },
     { q: "'; --" },
     { q: "x".repeat(51) },
@@ -1584,6 +1583,23 @@ test("customers() lookup and customer directory inputs", async () => {
       () => service.customerDirectory(f.owner, q),
       JSON.stringify(q),
     );
+  await make(f, {
+    customer: customer({ name: "Ravi Kumar", phone: "9123400000" }),
+  });
+  const named = await service.customerDirectory(f.owner, { q: "kum" });
+  assert.deepEqual(
+    named.items.map((c: any) => c.name),
+    ["Ravi Kumar"],
+  );
+  assert.equal(
+    (await service.customerDirectory(f.owner, { q: "Ravi  kumar" })).items
+      .length,
+    1,
+  );
+  assert.equal(
+    (await service.customerDirectory(f.owner, { q: "91234" })).items.length,
+    1,
+  );
   const all = await service.customerDirectory(f.owner, {});
   assert.ok(all.items.length >= 1);
   assert.equal(
