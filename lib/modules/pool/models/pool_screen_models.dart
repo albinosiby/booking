@@ -9,9 +9,10 @@ class PoolOverviewModel {
 }
 
 class PoolResourcesModel {
-  const PoolResourcesModel(this.pools, this.selected);
+  const PoolResourcesModel(this.pools, this.selected, [this.currency = '']);
   final List<PoolResource> pools;
   final PoolResource? selected;
+  final String currency;
   bool needsSetup(PoolResource resource) =>
       PoolConfiguration(
         pools: [resource],

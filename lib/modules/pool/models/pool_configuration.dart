@@ -171,11 +171,18 @@ class PoolResource extends Equatable {
     this.before = 0,
     this.after = 5,
     Iterable<PoolTariff> tariffs = const [],
+    this.gogglesCap = false,
+    this.gogglesCapPrice = '',
   }) : hours = hours ?? PoolHours(),
        durations = List.unmodifiable(durations),
        tariffs = List.unmodifiable(tariffs);
   final String id, name, capacity, minDepth, maxDepth;
   final bool enabled, regularSwimming;
+
+  /// Optional paid goggles and cap sets on regular visits; the price is per swimmer set.
+  final bool gogglesCap;
+  final String gogglesCapPrice;
+  int? get gogglesCapMinor => Validation.priceMinor(gogglesCapPrice);
   final PoolHours hours;
   final List<int> durations;
   final int defaultDuration, before, after;
@@ -201,6 +208,9 @@ class PoolResource extends Equatable {
     if (complete && enabled && (lo == null || hi == null)) {
       return 'Enter both depths for $name.';
     }
+    if (gogglesCap && (gogglesCapMinor ?? 0) <= 0) {
+      return 'Enter the goggles and cap price for $name.';
+    }
     return null;
   }
 
@@ -217,6 +227,8 @@ class PoolResource extends Equatable {
     int? before,
     int? after,
     Iterable<PoolTariff>? tariffs,
+    bool? gogglesCap,
+    String? gogglesCapPrice,
   }) => PoolResource(
     id: id,
     name: name ?? this.name,
@@ -231,6 +243,8 @@ class PoolResource extends Equatable {
     before: before ?? this.before,
     after: after ?? this.after,
     tariffs: tariffs ?? this.tariffs,
+    gogglesCap: gogglesCap ?? this.gogglesCap,
+    gogglesCapPrice: gogglesCapPrice ?? this.gogglesCapPrice,
   );
   Map<String, dynamic> toJson({bool localDraft = false}) => {
     if (localDraft)
@@ -239,6 +253,7 @@ class PoolResource extends Equatable {
         'capacity': capacity,
         'minDepth': minDepth,
         'maxDepth': maxDepth,
+        'gogglesCapPrice': gogglesCapPrice,
       },
     'id': id,
     'name': name.trim(),
@@ -254,6 +269,12 @@ class PoolResource extends Equatable {
     'buffer_after': after,
     'pricing_basis': 'start_time',
     'tariffs': tariffs.map((t) => t.toJson(localDraft: localDraft)).toList(),
+    // Omitted until the owner touches it, so older pools keep their saved shape.
+    if (gogglesCap || gogglesCapPrice.isNotEmpty)
+      'goggles_cap': {
+        'enabled': gogglesCap,
+        'price_minor': gogglesCapMinor ?? 0,
+      },
   };
   factory PoolResource.fromJson(Map<String, dynamic> v) => PoolResource(
     id: v['id'],
@@ -279,6 +300,15 @@ class PoolResource extends Equatable {
     tariffs: (v['tariffs'] as List).map(
       (t) => PoolTariff.fromJson(Map<String, dynamic>.from(t)),
     ),
+    gogglesCap: v['goggles_cap']?['enabled'] == true,
+    gogglesCapPrice:
+        v['_local'] is Map &&
+            (v['_local'] as Map).containsKey('gogglesCapPrice')
+        ? v['_local']['gogglesCapPrice']
+        : (v['goggles_cap']?['price_minor'] as num?) == null ||
+              v['goggles_cap']['price_minor'] == 0
+        ? ''
+        : poolMoney(v['goggles_cap']['price_minor']),
   );
   @override
   List<Object?> get props => [
@@ -295,6 +325,8 @@ class PoolResource extends Equatable {
     before,
     after,
     tariffs,
+    gogglesCap,
+    gogglesCapPrice,
   ];
 }
 

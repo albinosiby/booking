@@ -108,6 +108,8 @@ class BookingPaymentSummary extends StatelessWidget {
               ],
             ),
           ),
+          for (final a in b.addons)
+            line('${a.name} × ${a.quantity}', a.totalMinor),
           if (b.discountMinor > 0) ...[
             line('Subtotal', b.subtotal ?? b.total + b.discountMinor),
             line('Discount', -b.discountMinor),

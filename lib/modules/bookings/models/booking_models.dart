@@ -22,6 +22,7 @@ class BookingOption extends Equatable {
     this.groupPeople,
     this.sport,
     this.format,
+    this.gogglesCapMinor,
   });
   final String id, name, kind;
   final List<int> durations;
@@ -33,6 +34,9 @@ class BookingOption extends Equatable {
       ? ''
       : groupSizeExplanation(groupMode!, groupPeople!);
   final String? sport, format;
+
+  /// Price of one goggles and cap set when the pool offers them on this option.
+  final int? gogglesCapMinor;
   bool acceptsPeople(int people) {
     if (people < 1) return false;
     final limit = groupPeople;
@@ -62,6 +66,7 @@ class BookingOption extends Equatable {
     groupPeople: j['group_people'],
     sport: j['sport'],
     format: j['format'],
+    gogglesCapMinor: j['goggles_cap_minor'],
   );
   @override
   List<Object?> get props => [
@@ -76,6 +81,7 @@ class BookingOption extends Equatable {
     groupPeople,
     sport,
     format,
+    gogglesCapMinor,
   ];
 }
 
@@ -266,9 +272,10 @@ class BookingSelection extends Equatable {
     required this.duration,
     required this.people,
     this.discount,
+    this.gogglesCapSets = 0,
   });
   final String businessId, resourceId, optionId, date, time;
-  final int duration, people;
+  final int duration, people, gogglesCapSets;
   final BookingDiscount? discount;
   Map<String, dynamic> toJson() => {
     'business_id': businessId,
@@ -278,6 +285,7 @@ class BookingSelection extends Equatable {
     'time': time,
     'duration_minutes': duration,
     'people': people,
+    if (gogglesCapSets > 0) 'goggles_cap_sets': gogglesCapSets,
     if (discount != null) 'discount': discount!.toJson(),
   };
   factory BookingSelection.fromJson(Map<String, dynamic> j) => BookingSelection(
@@ -288,6 +296,7 @@ class BookingSelection extends Equatable {
     time: j['time'],
     duration: j['duration_minutes'],
     people: j['people'],
+    gogglesCapSets: j['goggles_cap_sets'] ?? 0,
     discount: j['discount'] == null
         ? null
         : BookingDiscount.fromJson(Map<String, dynamic>.from(j['discount'])),
@@ -302,7 +311,33 @@ class BookingSelection extends Equatable {
     duration,
     people,
     discount,
+    gogglesCapSets,
   ];
+}
+
+/// A paid extra on a booking, such as goggles and caps at a pool.
+class BookingAddon extends Equatable {
+  const BookingAddon({
+    required this.name,
+    required this.quantity,
+    required this.unitMinor,
+    required this.totalMinor,
+  });
+  final String name;
+  final int quantity, unitMinor, totalMinor;
+  factory BookingAddon.fromJson(Map<String, dynamic> j) => BookingAddon(
+    name: j['name'],
+    quantity: j['quantity'],
+    unitMinor: j['unit_minor'],
+    totalMinor: j['total_minor'],
+  );
+  static List<BookingAddon> list(dynamic v) => List.unmodifiable(
+    (v as List? ?? const []).map(
+      (a) => BookingAddon.fromJson(Map<String, dynamic>.from(a)),
+    ),
+  );
+  @override
+  List<Object?> get props => [name, quantity, unitMinor, totalMinor];
 }
 
 class BookingQuote extends Equatable {
@@ -318,9 +353,12 @@ class BookingQuote extends Equatable {
     this.remaining,
     this.subtotal,
     this.discountMinor = 0,
+    this.addons = const [],
     this.localStart = '',
     this.localEnd = '',
   });
+  final List<BookingAddon> addons;
+  int get addonsMinor => addons.fold(0, (n, a) => n + a.totalMinor);
   final String localStart, localEnd;
   final int? remaining;
   final String token, start, end, timezone, businessName, spaceName, optionName;
@@ -332,6 +370,7 @@ class BookingQuote extends Equatable {
     total: j['total_minor'],
     subtotal: j['subtotal_minor'] ?? j['total_minor'],
     discountMinor: j['discount_minor'] ?? 0,
+    addons: BookingAddon.list(j['addons']),
     start: j['starts_at'],
     end: j['ends_at'],
     timezone: j['timezone'],
@@ -346,6 +385,7 @@ class BookingQuote extends Equatable {
   List<Object?> get props => [
     subtotal,
     discountMinor,
+    addons,
     token,
     total,
     start,
@@ -620,6 +660,7 @@ class BookingRecord extends Equatable {
     this.admissionAttendance,
     this.subtotal,
     this.discountMinor = 0,
+    this.addons = const [],
     this.payments = const [],
     this.history = const [],
     this.websitePayment,
@@ -642,6 +683,7 @@ class BookingRecord extends Equatable {
   final int cleanupMinutes;
   final int? subtotal;
   final int discountMinor;
+  final List<BookingAddon> addons;
   final BookingSelection selection;
   final BookingCustomer customer;
   final List<BookingPayment> payments;
@@ -679,6 +721,7 @@ class BookingRecord extends Equatable {
     total: j['total_minor'],
     subtotal: j['price_snapshot']['subtotal_minor'] ?? j['total_minor'],
     discountMinor: j['price_snapshot']['discount_minor'] ?? 0,
+    addons: BookingAddon.list(j['price_snapshot']['addons']),
     netPaid: j['net_paid_minor'],
     balance: j['balance_minor'],
     refundDue: j['refund_due_minor'],
@@ -731,6 +774,7 @@ class BookingRecord extends Equatable {
     cleanupMinutes,
     subtotal,
     discountMinor,
+    addons,
     payments,
     history,
     websitePayment,

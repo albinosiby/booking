@@ -54,7 +54,11 @@ function example(kind: string) {
   }
   return visit(input);
 }
-async function fixture(type = "badminton", buffers = false) {
+async function fixture(
+  type = "badminton",
+  buffers = false,
+  tweak?: (config: any) => void,
+) {
   const owner = actor();
   await workspace.createOrganization(owner, {
     name: "Eden",
@@ -117,6 +121,7 @@ async function fixture(type = "badminton", buffers = false) {
         resource.buffer_after = 5;
       }
     }
+    tweak?.(config);
     const saver =
       type === "turf"
         ? new TurfService(db, workspace)
@@ -1835,5 +1840,63 @@ test("owner permanently deletes a paid invoiced booking and its ledger without t
       )
     ).rows[0].count,
     1,
+  );
+});
+
+test("pool goggles and cap are an optional per-swimmer add-on on regular visits", async () => {
+  const f = await fixture("pool", false, (config) => {
+    config.pools[0].goggles_cap = { enabled: true, price_minor: 5000 };
+  });
+  const base = { ...f.selection, option_id: "regular", people: 3 };
+  const plain = await service.quote(f.owner, {
+    selection: base,
+    exclude_booking_id: null,
+  });
+  assert.equal(plain.addons_minor, 0);
+  const withSets = await service.quote(f.owner, {
+    selection: { ...base, goggles_cap_sets: 2 },
+    exclude_booking_id: null,
+  });
+  assert.equal(withSets.addons_minor, 10000);
+  assert.equal(withSets.addons[0].quantity, 2);
+  assert.equal(withSets.total_minor, plain.total_minor + 10000);
+  assert.equal(withSets.subtotal_minor, plain.subtotal_minor);
+  // A percentage discount only reduces the admission price, never the add-on.
+  const discounted = await service.quote(f.owner, {
+    selection: {
+      ...base,
+      goggles_cap_sets: 2,
+      discount: { type: "percent", value: 10000, reason: "Promo" },
+    },
+    exclude_booking_id: null,
+  });
+  assert.equal(discounted.total_minor, 10000);
+  await assert.rejects(
+    () =>
+      service.quote(f.owner, {
+        selection: { ...base, goggles_cap_sets: 4 },
+        exclude_booking_id: null,
+      }),
+    /cannot exceed the number of swimmers/,
+  );
+  const created: any = await service.create(
+    f.owner,
+    await request(f, { ...base, goggles_cap_sets: 2 }),
+  );
+  const stored = await service.detail(f.owner, created.id);
+  assert.equal(stored.total_minor, withSets.total_minor);
+  assert.equal(stored.balance_minor, withSets.total_minor);
+  assert.equal(stored.price_snapshot.addons[0].name, "Goggles & cap");
+});
+
+test("goggles and cap are refused when the pool does not offer them", async () => {
+  const f = await fixture("pool");
+  await assert.rejects(
+    () =>
+      service.quote(f.owner, {
+        selection: { ...f.selection, option_id: "regular", goggles_cap_sets: 1 },
+        exclude_booking_id: null,
+      }),
+    /not offered/,
   );
 });

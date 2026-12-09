@@ -395,6 +395,35 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(s.option!.groupExplanation),
           ),
+        if (s.option?.gogglesCapMinor != null) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Goggles & cap'),
+            subtitle: Text(
+              '${bookingMoney(s.option!.gogglesCapMinor!, s.catalog.currency)} per swimmer, added to the bill',
+            ),
+            value: s.draft.gogglesCapCount > 0,
+            onChanged: s.locked
+                ? null
+                : (on) => cubit.gogglesCapSets(on ? s.draft.people : '0'),
+          ),
+          if (s.draft.gogglesCapCount > 0)
+            ConfigurationField(
+              label: 'Swimmers getting goggles & cap',
+              value: s.draft.gogglesCapSets,
+              numeric: true,
+              enabled: !s.locked,
+              validator: (v) {
+                final n = int.tryParse(v ?? '');
+                return n == null ||
+                        n < 1 ||
+                        n > (int.tryParse(s.draft.people) ?? 0)
+                    ? 'Enter 1 to the number of swimmers'
+                    : null;
+              },
+              onChanged: cubit.gogglesCapSets,
+            ),
+        ],
         const SizedBox(height: 16),
       ],
       Row(
@@ -584,6 +613,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                 ),
               if (s.business?.type == 'pool' || s.business?.type == 'hall')
                 Text('${d.people} participants / guests'),
+              for (final a in q?.addons ?? const <BookingAddon>[])
+                ReviewDetail(
+                  label: '${a.name} × ${a.quantity}',
+                  value: bookingMoney(a.totalMinor, s.catalog.currency),
+                ),
               if (d.discount != null) ...[
                 const Divider(height: 24),
                 ReviewDetail(

@@ -70,7 +70,7 @@ class PoolSetupState extends WorkspaceState {
   PoolOverviewModel get overviewModel =>
       PoolOverviewModel(draft, business?.ready ?? false);
   PoolResourcesModel get resourcesModel =>
-      PoolResourcesModel(draft.pools, selectedPool);
+      PoolResourcesModel(draft.pools, selectedPool, currency);
   PoolPricingModel get pricingModel =>
       PoolPricingModel(draft.pools, selectedPool, currency);
   PoolGroupsModel get groupsModel =>

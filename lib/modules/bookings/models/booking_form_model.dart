@@ -15,6 +15,7 @@ class BookingDraft extends Equatable {
     this.time = '09:00',
     this.duration = 60,
     this.people = '1',
+    this.gogglesCapSets = '0',
     this.customer = const BookingCustomer(),
     this.notes = '',
     this.reason = '',
@@ -25,7 +26,15 @@ class BookingDraft extends Equatable {
            initialPayment ?? BookingPaymentDraft(id: 'initial-payment'),
        payments = List.unmodifiable(payments);
   final String? businessId, spaceId, optionId, sport;
-  final String date, time, people, notes, reason;
+  final String date, time, people, notes, reason, gogglesCapSets;
+
+  /// Goggles and cap sets charged on this visit, never more than the swimmers.
+  int get gogglesCapCount {
+    final sets = int.tryParse(gogglesCapSets) ?? 0,
+        swimmers = int.tryParse(people) ?? 0;
+    return sets.clamp(0, swimmers < 0 ? 0 : swimmers);
+  }
+
   final int duration;
   final BookingDiscount? discount;
   int get startMinute =>
@@ -61,6 +70,7 @@ class BookingDraft extends Equatable {
           duration: duration,
           people: int.parse(people),
           discount: discount,
+          gogglesCapSets: gogglesCapCount,
         );
   int get received => payments.fold(0, (n, p) => n + (p.minor ?? 0));
   BookingDraft copyWith({
@@ -72,6 +82,7 @@ class BookingDraft extends Equatable {
     String? time,
     int? duration,
     String? people,
+    String? gogglesCapSets,
     BookingCustomer? customer,
     String? notes,
     String? reason,
@@ -91,6 +102,7 @@ class BookingDraft extends Equatable {
     time: time ?? this.time,
     duration: duration ?? this.duration,
     people: people ?? this.people,
+    gogglesCapSets: gogglesCapSets ?? this.gogglesCapSets,
     customer: customer ?? this.customer,
     notes: notes ?? this.notes,
     reason: reason ?? this.reason,
@@ -107,6 +119,7 @@ class BookingDraft extends Equatable {
     time,
     duration,
     people,
+    gogglesCapSets,
     customer,
     notes,
     reason,
@@ -189,10 +202,15 @@ class BookingFormModel extends Equatable {
     final subtotal = estimatedSubtotal;
     if (subtotal == null) return null;
     return (subtotal - (draft.discount?.reduction(subtotal) ?? 0)).clamp(
-      0,
-      subtotal,
-    );
+          0,
+          subtotal,
+        ) +
+        gogglesCapMinor;
   }
+
+  /// Charge for the chosen goggles and cap sets, shown in the estimate and bill.
+  int get gogglesCapMinor =>
+      (option?.gogglesCapMinor ?? 0) * draft.gogglesCapCount;
 
   int? get displayedTotal => quote?.total ?? estimatedTotal;
   BookingBusiness? get business =>

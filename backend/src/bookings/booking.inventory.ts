@@ -132,12 +132,18 @@ export function bookingOptions(b: Row) {
         resource(p, [
           ...(p.regular_swimming
             ? [
-                hourly(
-                  "regular",
-                  "Regular admission",
-                  p.durations,
-                  p.default_duration_minutes,
-                ),
+                {
+                  ...hourly(
+                    "regular",
+                    "Regular admission",
+                    p.durations,
+                    p.default_duration_minutes,
+                  ),
+                  // Price of one goggles and cap set; null when the pool does not offer them.
+                  goggles_cap_minor: p.goggles_cap?.enabled
+                    ? p.goggles_cap.price_minor
+                    : null,
+                },
               ]
             : []),
           ...c.group_offers
@@ -278,6 +284,7 @@ export function buildQuote(
     price: number | null = null,
     quantity = 1,
     capacity = 1,
+    addons: { id: string; name: string; quantity: number; unit_minor: number; total_minor: number }[] = [],
     keys = [s.resource_id],
     optionName = option.name;
   if (c.kind === "turf_v1") {
@@ -297,6 +304,25 @@ export function buildQuote(
     if (c.kind === "pool_v1") {
       quantity = s.people;
       capacity = p.capacity;
+      const sets = s.goggles_cap_sets ?? 0;
+      if (sets > 0) {
+        // Only an enabled pool charges for goggles and caps, and only on regular visits.
+        if (s.option_id !== "regular" || !p.goggles_cap?.enabled)
+          throw new BadRequestException(
+            "Goggles and cap are not offered for this pool or booking option.",
+          );
+        if (sets > s.people)
+          throw new BadRequestException(
+            "Goggles and cap sets cannot exceed the number of swimmers.",
+          );
+        addons.push({
+          id: "goggles_cap",
+          name: "Goggles & cap",
+          quantity: sets,
+          unit_minor: p.goggles_cap.price_minor,
+          total_minor: sets * p.goggles_cap.price_minor,
+        });
+      }
     }
     if (c.kind === "hall_v1" && s.people > p.capacity)
       throw new BadRequestException("Guest count exceeds hall capacity.");
@@ -416,6 +442,11 @@ export function buildQuote(
     throw new BadRequestException(
       "Discount cannot exceed the booking subtotal.",
     );
+  const addonsMinor = addons.reduce((n, a) => n + a.total_minor, 0);
+  if (!Number.isSafeInteger(price + addonsMinor) || price + addonsMinor > 100000000)
+    throw new BadRequestException(
+      "Booking total exceeds the supported limit. Adjust the offering or group size.",
+    );
   const base = {
     business_id: b.id,
     resource_id: s.resource_id,
@@ -434,7 +465,10 @@ export function buildQuote(
     preparation_minutes: before,
     subtotal_minor: price,
     discount_minor: discountMinor,
-    total_minor: price - discountMinor,
+    // Add-ons are charged in full; a discount applies to the admission price only.
+    addons,
+    addons_minor: addonsMinor,
+    total_minor: price - discountMinor + addonsMinor,
     business_version: b.version,
     inventory_keys: keys.map((k: string) => b.id + ":" + k),
     quantity,

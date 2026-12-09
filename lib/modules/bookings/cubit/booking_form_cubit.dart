@@ -114,6 +114,7 @@ class BookingFormCubit extends Cubit<BookingFormModel> {
               time: original.selection.time,
               duration: original.selection.duration,
               people: '${original.selection.people}',
+              gogglesCapSets: '${original.selection.gogglesCapSets}',
               customer: original.customer,
               notes: original.notes,
               discount: original.selection.discount,
@@ -317,6 +318,7 @@ class BookingFormCubit extends Cubit<BookingFormModel> {
         sport: o.sport,
         duration: o.defaultDuration,
         time: o.fixedTime ?? state.draft.time,
+        gogglesCapSets: o.gogglesCapMinor == null ? '0' : null,
         people: o.groupMode == 'exact' || o.groupMode == 'at_least'
             ? '${o.groupPeople}'
             : state.draft.people,
@@ -471,6 +473,8 @@ class BookingFormCubit extends Cubit<BookingFormModel> {
 
   void people(String v) =>
       _edit(state.draft.copyWith(people: v), selection: true);
+  void gogglesCapSets(String v) =>
+      _edit(state.draft.copyWith(gogglesCapSets: v), selection: true);
   void customerName(String v) {
     _edit(
       state.draft.copyWith(

@@ -20,6 +20,8 @@ export const selectionSchema = z
     time: clock,
     duration_minutes: z.number().int().min(1).max(1440),
     people: z.number().int().min(1).max(10000),
+    // Paid goggles and cap sets for a regular pool visit; never more than the swimmers.
+    goggles_cap_sets: z.number().int().min(0).max(10000).optional(),
     discount: z
       .object({
         type: z.enum(["amount", "percent"]),

@@ -33,6 +33,8 @@ class BookingDiscountEditor extends StatelessWidget {
                 'Discount',
                 subtotal == null ? null : d.reduction(subtotal),
               ),
+            if (model.gogglesCapMinor > 0)
+              _amount(context, 'Goggles & cap', model.gogglesCapMinor),
             _amount(
               context,
               model.quote == null ? 'Estimated total' : 'Final total',

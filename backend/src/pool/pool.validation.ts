@@ -74,6 +74,18 @@ const pool = z
     buffer_after: z.number().int().min(0).max(240),
     pricing_basis: z.literal("start_time"),
     tariffs: z.array(tariff).max(40),
+    // Optional paid goggles and cap sets for regular (hourly) visits; price is per swimmer set.
+    goggles_cap: z
+      .object({
+        enabled: z.boolean(),
+        price_minor: z.number().int().min(0).max(10000000),
+      })
+      .strict()
+      .refine(
+        (g) => !g.enabled || g.price_minor > 0,
+        "Set a goggles and cap price above zero.",
+      )
+      .optional(),
   })
   .strict();
 const offer = z

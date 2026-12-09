@@ -4,6 +4,7 @@ import '../models/pool_configuration.dart';
 import '../models/pool_screen_models.dart';
 import '../cubit/pool_setup_cubit.dart';
 import '../widgets/pool_editors.dart';
+import '../../../utils/helpers/validation.dart';
 
 class PoolResourcesScreen extends StatelessWidget {
   const PoolResourcesScreen({
@@ -92,6 +93,31 @@ class PoolResourcesScreen extends StatelessWidget {
         const Text(
           'Use the same minimum and maximum for a pool with uniform depth.',
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Charge for goggles & cap'),
+          subtitle: const Text(
+            'Offer paid goggles and cap sets on regular hourly bookings. Staff choose how many sets when booking.',
+          ),
+          value: p.gogglesCap,
+          onChanged: disabled
+              ? null
+              : (v) => update((p) => p.copyWith(gogglesCap: v)),
+        ),
+        if (p.gogglesCap) ...[
+          const SizedBox(height: 8),
+          ConfigurationField(
+            label: 'Goggles & cap price per swimmer · ${model.currency}',
+            value: p.gogglesCapPrice,
+            numeric: true,
+            enabled: !disabled,
+            validator: (v) => (Validation.priceMinor(v ?? '') ?? 0) <= 0
+                ? 'Enter a price above zero'
+                : null,
+            onChanged: (v) => update((p) => p.copyWith(gogglesCapPrice: v)),
+          ),
+          const SizedBox(height: 8),
+        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Pool enabled'),
