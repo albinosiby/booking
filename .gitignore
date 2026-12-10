@@ -49,6 +49,7 @@ app.*.map.json
 backend/node_modules
 backend/dist/
 backend/.env
+backend/.env.mail
 *.env.local
 mcp/.env.admin
 firebase-debug.log
